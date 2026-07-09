@@ -17,6 +17,13 @@ resource "aws_apprunner_service" "backend" {
 
   auto_scaling_configuration_arn = aws_apprunner_auto_scaling_configuration_version.auto_scaling.arn
 
+  # 👇 PASTE THIS BLOCK RIGHT HERE:
+  instance_configuration {
+    instance_role_arn = aws_iam_role.apprunner_instance_role.arn
+    cpu               = "1024" # 1 vCPU
+    memory            = "2048" # 2 GB RAM
+  }
+
   network_configuration {
     egress_configuration {
       egress_type       = "VPC"
