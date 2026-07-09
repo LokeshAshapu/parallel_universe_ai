@@ -1,0 +1,74 @@
+name: AWS Automated Terraform Deployment
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch: # Allows manual triggers
+
+jobs:
+  deploy:
+    name: Deploy to AWS
+    runs-on: ubuntu-latest
+    env:
+      TF_VAR_aws_region: ${{ secrets.AWS_REGION || 'us-east-1' }}
+      TF_VAR_db_password: ${{ secrets.DB_PASSWORD }}
+      TF_VAR_nvidia_api_key: ${{ secrets.NVIDIA_API_KEY }}
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION || 'us-east-1' }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.5.0"
+
+      - name: Initialize Terraform
+        working-directory: ./terraform
+        run: terraform init
+
+      - name: Create ECR Repositories
+        working-directory: ./terraform
+        run: |
+          terraform apply -target=aws_ecr_repository.backend -target=aws_ecr_repository.frontend --auto-approve
+
+      - name: Log in to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build & Push Backend Docker Image
+        run: |
+          BACKEND_ECR="${{ steps.login-ecr.outputs.registry }}/parallel-universe-backend"
+          docker build -t "$BACKEND_ECR:latest" -f Dockerfile.backend .
+          docker push "$BACKEND_ECR:latest"
+
+      - name: Provision RDS & Backend App Runner
+        working-directory: ./terraform
+        run: |
+          terraform apply -target=aws_apprunner_service.backend --auto-approve
+
+      - name: Retrieve Backend URL
+        id: backend-info
+        working-directory: ./terraform
+        run: |
+          BACKEND_URL=$(terraform output -raw backend_url)
+          echo "backend_url=$BACKEND_URL" >> $GITHUB_OUTPUT
+
+      - name: Build & Push Frontend Docker Image
+        run: |
+          FRONTEND_ECR="${{ steps.login-ecr.outputs.registry }}/parallel-universe-frontend"
+          docker build -t "$FRONTEND_ECR:latest" --build-arg NEXT_PUBLIC_API_URL="${{ steps.backend-info.outputs.backend_url }}" -f Dockerfile.frontend .
+          docker push "$FRONTEND_ECR:latest"
+
+      - name: Complete Full AWS Infrastructure Deployment
+        working-directory: ./terraform
+        run: |
+          terraform apply --auto-approve

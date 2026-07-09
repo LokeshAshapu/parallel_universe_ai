@@ -1,0 +1,13 @@
+# AWS Deployment Configurations
+aws_region     = "us-east-1"
+project_name   = "parallel-universe"
+environment    = "prod"
+
+# Database Configuration (RDS PostgreSQL)
+db_name        = "parallel_universe"
+db_username    = "postgres"
+db_password    = "SuperSecurePassword123!" # MUST be at least 8 characters
+
+# NVIDIA NIM API Settings (Leave empty to use Fallback Mock mode)
+nvidia_api_key = "nvapi-your-nvidia-key-here"
+nvidia_model   = "meta/llama-3.3-70b-instruct"
