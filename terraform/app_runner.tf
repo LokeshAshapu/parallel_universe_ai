@@ -101,3 +101,50 @@ resource "aws_apprunner_service" "frontend" {
     Environment = var.environment
   }
 }
+
+
+# =========================================================================
+# 4. IAM Role for App Runner Instance (Required to pull secrets)
+# =========================================================================
+
+resource "aws_iam_role" "apprunner_instance_role" {
+  name = "${var.project_name}-${var.environment}-instance-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = {
+          Service = "://amazonaws.com"
+        }
+      }
+    ]
+  })
+}
+
+resource "aws_iam_policy" "apprunner_secrets_policy" {
+  name        = "${var.project_name}-${var.environment}-secrets-policy"
+  description = "Allows App Runner to access runtime secrets"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "secretsmanager:GetSecretValue"
+        ]
+        Resource = [
+          aws_secretsmanager_secret.app_secrets.arn
+        ]
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "apprunner_secrets_attach" {
+  role       = aws_iam_role.apprunner_instance_role.name
+  policy_arn = aws_iam_policy.apprunner_secrets_policy.arn
+}
